@@ -1,0 +1,17 @@
+# See https://pre-commit.com. These hooks stop private keys and verified secrets
+# before they are committed or pushed (Secrets standard).
+# Install the git hooks once per clone:
+#   pre-commit install --hook-type pre-commit --hook-type pre-push
+repos:
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: detect-private-key
+  - repo: local
+    hooks:
+      - id: trufflehog
+        name: TruffleHog
+        entry: trufflehog git --since-commit HEAD --only-verified --fail file://.
+        language: system
+        pass_filenames: false
+        stages: [pre-commit, pre-push]
