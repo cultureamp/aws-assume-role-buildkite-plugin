@@ -1,6 +1,6 @@
 #!/usr/bin/env bats
 
-load "$BATS_PATH/load.bash"
+load "${BATS_PATH:-$BATS_PLUGIN_PATH}/load.bash"
 
 # Uncomment to enable stub debugging
 # export AWS_STUB_DEBUG=/dev/tty
@@ -89,4 +89,45 @@ EOF
   assert_success
   unstub aws
 
+}
+
+@test "explicit role ARN takes precedence over plugin role" {
+  export BUILDKITE_BUILD_NUMBER="42"
+  export BUILDKITE_PLUGIN_AWS_ASSUME_ROLE_ROLE="plugin-role"
+  export AWS_ASSUME_ROLE_ARN="override-role"
+
+  stub aws "sts assume-role --role-arn override-role --role-session-name aws-assume-role-buildkite-plugin-42 --duration-seconds 3600 --query Credentials : cat tests/sts.json"
+
+  run "$PWD/hooks/pre-command"
+
+  assert_success
+  assert_output --partial "Exported session credentials:"
+  unstub aws
+}
+
+assert_skips_assume_role() {
+  aws() {
+    echo "Unexpected AWS CLI call" >&2
+    return 1
+  }
+  export -f aws
+
+  run "$PWD/hooks/pre-command"
+
+  assert_success
+  assert_output "Missing BUILDKITE_PLUGIN_AWS_ASSUME_ROLE_ROLE or BUILDKITE_BUILD_NUMBER or AWS_ASSUME_ROLE_ARN"
+}
+
+@test "does not call STS when no role is configured" {
+  export BUILDKITE_BUILD_NUMBER="42"
+  unset AWS_ASSUME_ROLE_ARN BUILDKITE_PLUGIN_AWS_ASSUME_ROLE_ROLE
+
+  assert_skips_assume_role
+}
+
+@test "does not call STS when build number is missing" {
+  export AWS_ASSUME_ROLE_ARN="override-role"
+  unset BUILDKITE_BUILD_NUMBER
+
+  assert_skips_assume_role
 }
